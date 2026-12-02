@@ -3,6 +3,7 @@
   "permissions": [
     "alarms",
     "contextMenus",
+    "cookies",
     "debugger",
     "notifications",
     "scripting",

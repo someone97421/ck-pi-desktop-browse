@@ -188,6 +188,40 @@ pub fn drop_browser(key: &str) {
     }
 }
 
+/// Reads cookies from a connected browser extension for local host sync (never exposed as an MCP tool).
+pub fn extension_cookies(url: Option<&str>, domain: Option<&str>, browser: Option<&str>, auto_start: bool) -> anyhow::Result<Value> {
+    let mut payload = serde_json::Map::new();
+    if let Some(url) = url.map(str::trim).filter(|s| !s.is_empty()) {
+        payload.insert("url".into(), url.into());
+    }
+    if let Some(domain) = domain.map(str::trim).filter(|s| !s.is_empty()) {
+        payload.insert("domain".into(), domain.into());
+    }
+    if let Some(browser) = browser.map(str::trim).filter(|s| !s.is_empty()) {
+        payload.insert("browser".into(), browser.into());
+    }
+    payload.insert("wait".into(), auto_start.into());
+    let body = serde_json::to_vec(&Value::Object(payload))?;
+    if !auto_start {
+        let Probe::Running(_) = probe() else {
+            bail!("browse relay is not running");
+        };
+        let response = send("POST", "/extension/cookies", &[], Some(&body), Some(Duration::from_secs(3)))
+            .map_err(|error| anyhow!("the browse relay at {} failed: {error}", relay_api::endpoint()))?;
+        let value: Value = serde_json::from_slice(&response.body).unwrap_or(Value::Null);
+        if !(200..300).contains(&response.status) {
+            let message = value
+                .get("error")
+                .and_then(|e| e.get("message").or(Some(e)))
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .unwrap_or_else(|| String::from_utf8_lossy(&response.body).into_owned());
+            bail!("relay answered {}: {}", response.status, message.trim());
+        }
+        return Ok(value);
+    }
+    authorized("POST", "/extension/cookies", &[], Some(&body), Some(Duration::from_secs(15)))
+}
 /// The tools this build links in, for listing them without a relay.
 pub fn local_tools() -> Vec<std::sync::Arc<dyn browse_core::Tool>> {
     let mut tools = browse_relay::tools();

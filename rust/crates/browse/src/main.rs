@@ -90,6 +90,7 @@ fn main() {
         "extension" => Ok(setup::extension()),
         "update" => update::command(rest).map(|_| 0),
         "status" => setup::status(rest),
+        "cookies" => setup::cookies(rest),
         // Run by the TypeScript browse's updater once it installed this build (legacy.rs).
         "runtime-switch" => legacy::runtime_switch(rest),
         "tools" => Ok(cli::list()),

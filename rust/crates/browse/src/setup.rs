@@ -512,3 +512,12 @@ pub fn status(args: &[String]) -> anyhow::Result<i32> {
     Ok(0)
 }
 
+pub fn cookies(args: &[String]) -> anyhow::Result<i32> {
+    let url = flag(args, "--url");
+    let domain = flag(args, "--domain");
+    let browser = flag(args, "--browser");
+    let auto_start = !args.iter().any(|a| a == "--no-start");
+    let value = relay::extension_cookies(url, domain, browser, auto_start)?;
+    println!("{}", serde_json::to_string(&value)?);
+    Ok(0)
+}

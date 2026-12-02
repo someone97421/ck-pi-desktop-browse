@@ -314,6 +314,45 @@ export function createRelayCommands(deps: {
         deps.notify()
         return {}
       }
+      case "cookies.getAll": {
+        const api = chrome.cookies
+        if (typeof api?.getAll !== "function") {
+          throw new Error("Chrome cookies permission is unavailable; reload the extension.")
+        }
+        const url = typeof params?.url === "string" && params.url.trim() ? params.url.trim() : undefined
+        const domain = typeof params?.domain === "string" && params.domain.trim() ? params.domain.trim() : undefined
+        const queries: chrome.cookies.GetAllDetails[] = []
+        if (url) queries.push({ url })
+        if (domain) queries.push({ domain })
+        if (!queries.length) queries.push({})
+        const seen = new Set<string>()
+        const cookies: JsonObject[] = []
+        for (const query of queries) {
+          const batch = await api.getAll(query)
+          for (const cookie of batch) {
+            const partitionSite = (cookie as { partitionKey?: { topLevelSite?: string } }).partitionKey?.topLevelSite
+            if (partitionSite) continue
+            const key = `${cookie.storeId ?? ""}\0${cookie.domain}\0${cookie.path}\0${cookie.name}`
+            if (seen.has(key)) continue
+            seen.add(key)
+            cookies.push({
+              name: cookie.name,
+              value: cookie.value,
+              domain: cookie.domain,
+              path: cookie.path,
+              secure: cookie.secure,
+              httpOnly: cookie.httpOnly,
+              hostOnly: cookie.hostOnly,
+              session: cookie.session,
+              sameSite: cookie.sameSite,
+              ...(typeof cookie.expirationDate === "number" && Number.isFinite(cookie.expirationDate)
+                ? { expirationDate: cookie.expirationDate }
+                : {}),
+            })
+          }
+        }
+        return { cookies }
+      }
     }
   }
 

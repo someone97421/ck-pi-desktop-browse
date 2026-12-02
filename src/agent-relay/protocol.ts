@@ -59,6 +59,7 @@ const commandMethods = [
   "relay.settings",
   "settings.get",
   "settings.set",
+  "cookies.getAll",
 ] as const
 
 export type ExtensionCommand = {

@@ -401,6 +401,47 @@ async fn route(relay: Arc<Relay>, peer: SocketAddr, request: Request<Incoming>) 
             }
             json_response(StatusCode::OK, &json!({ "reloaded": links.len() }))
         }
+        ("POST", "/extension/cookies") => {
+            let body = match parsed() {
+                Ok(body) => body,
+                Err(response) => return *response,
+            };
+            let browser = body.get("browser").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+            let wait = body.get("wait").and_then(Value::as_bool).unwrap_or(true);
+            let link = if wait {
+                match relay.link_for(browser).await {
+                    Ok(link) => link,
+                    Err(error) => return json_response(StatusCode::SERVICE_UNAVAILABLE, &json!({ "error": error.to_string(), "code": "not-connected" })),
+                }
+            } else {
+                let picked = {
+                    let st = relay.st();
+                    match browser {
+                        Some(name) => st.link_by_name(name).filter(|l| l.connected()),
+                        None => st.links.iter().find(|l| l.connected()).cloned(),
+                    }
+                };
+                match picked {
+                    Some(link) => link,
+                    None => return json_response(StatusCode::SERVICE_UNAVAILABLE, &json!({ "error": relay.not_connected_advice(), "code": "not-connected" })),
+                }
+            };
+            let mut params = serde_json::Map::new();
+            if let Some(url) = body.get("url").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+                params.insert("url".into(), url.into());
+            }
+            if let Some(domain) = body.get("domain").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+                params.insert("domain".into(), domain.into());
+            }
+            match relay.ext_link(&link, "cookies.getAll", Value::Object(params)).await {
+                Ok(result) => json_response(StatusCode::OK, &json!({
+                    "browser": link.id,
+                    "name": link.name,
+                    "cookies": result.get("cookies").cloned().unwrap_or_else(|| json!([])),
+                })),
+                Err(error) => json_response(StatusCode::BAD_GATEWAY, &json!({ "error": error.to_string(), "code": "extension-error" })),
+            }
+        }
         ("POST", "/shutdown") => {
             relay.stop();
             json_response(StatusCode::OK, &json!({ "stopping": true }))
